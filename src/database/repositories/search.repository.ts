@@ -2,14 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
-
 export function getTypoBudget(word: string): number {
   const length = word.trim().length;
   if (length <= 4) return 0;
   if (length <= 8) return 1;
   return 2;
 }
-
 
 const MAX_QUERY_WORDS = 8;
 
@@ -53,7 +51,6 @@ export function normalizeWords(query: string): string[] {
   return Array.from(new Set(words));
 }
 
-
 const WEIGHTED_FIELDS: { field: string; weight: number }[] = [
   { field: 'name_en', weight: 50 },
   { field: 'name_ar', weight: 50 },
@@ -67,18 +64,20 @@ const WEIGHTED_FIELDS: { field: string; weight: number }[] = [
 const ALL_FIELDS_CONCAT = (source: string) =>
   WEIGHTED_FIELDS.map(({ field }) => `${source}.${field}`).join(' || ');
 
-
-const NAME_FIELDS_CONCAT = (source: string) => `${source}.name_en || ${source}.name_ar`;
-
+const NAME_FIELDS_CONCAT = (source: string) =>
+  `${source}.name_en || ${source}.name_ar`;
 
 export function searchTextIndexExpr(source: string): string {
   const prefix = source ? `${source}.` : '';
-  return WEIGHTED_FIELDS.map(({ field }) => `immutable_array_to_string(${prefix}${field}, ' ')`).join(` || ' ' || `);
+  return WEIGHTED_FIELDS.map(
+    ({ field }) => `immutable_array_to_string(${prefix}${field}, ' ')`,
+  ).join(` || ' ' || `);
 }
 
-
-
-const TSVECTOR_FIELD_WEIGHTS: { field: string; weight: 'A' | 'B' | 'C' | 'D' }[] = [
+const TSVECTOR_FIELD_WEIGHTS: {
+  field: string;
+  weight: 'A' | 'B' | 'C' | 'D';
+}[] = [
   { field: 'name_en', weight: 'A' },
   { field: 'name_ar', weight: 'A' },
   { field: 'brand_name', weight: 'B' },
@@ -88,7 +87,6 @@ const TSVECTOR_FIELD_WEIGHTS: { field: string; weight: 'A' | 'B' | 'C' | 'D' }[]
   { field: 'category_name_en', weight: 'D' },
 ];
 
-
 export function buildSearchVectorExpr(source: string): string {
   const prefix = source ? `${source}.` : '';
   return TSVECTOR_FIELD_WEIGHTS.map(
@@ -97,8 +95,10 @@ export function buildSearchVectorExpr(source: string): string {
   ).join(' || ');
 }
 
-
-export function buildTokenExtractionSql(rowAlias: string, idExpr: string): string {
+export function buildTokenExtractionSql(
+  rowAlias: string,
+  idExpr: string,
+): string {
   return WEIGHTED_FIELDS.map(
     ({ field, weight }) => `
       SELECT ${idExpr} AS item_id, '${field}' AS field, ${weight}::smallint AS weight, w AS word, ord::int AS position
@@ -111,26 +111,10 @@ export function buildTokenExtractionSql(rowAlias: string, idExpr: string): strin
   ).join(' UNION ALL ');
 }
 
-
-
-const DEDUP_KEY_COLUMNS = [
-  'name_en', 'name_ar', 'category_name_en', 'brand_name',
-  'keywords_en', 'keywords_ar', 'tags', 'display_order',
-];
-
-
-// const DEDUP_CTE = `
-//   deduped AS (
-//     SELECT DISTINCT ON (${DEDUP_KEY_COLUMNS.join(', ')}) *
-//     FROM matched
-//     ORDER BY ${DEDUP_KEY_COLUMNS.join(', ')}, id ASC
-//   ),
-// `;
-
 const ATTRIBUTE_SCORE_BEST_CASE_MULTIPLIER = 2.5;
 export const ATTRIBUTE_SCORE_MAX =
-  WEIGHTED_FIELDS.reduce((sum, { weight }) => sum + weight, 0) * ATTRIBUTE_SCORE_BEST_CASE_MULTIPLIER;
-
+  WEIGHTED_FIELDS.reduce((sum, { weight }) => sum + weight, 0) *
+  ATTRIBUTE_SCORE_BEST_CASE_MULTIPLIER;
 
 function buildTokenScoringSql(itemIdExpr: string): string {
   return `(
@@ -173,7 +157,6 @@ function buildTokenScoringSql(itemIdExpr: string): string {
   )`;
 }
 
-
 const FTS_SQL = `
   WITH matched AS (
     SELECT
@@ -187,12 +170,6 @@ const FTS_SQL = `
     CROSS JOIN LATERAL ${buildTokenScoringSql('item.id')} scored
     WHERE item.search_vector @@ tsq
   ),
-  /*
-  -- dedup disabled - see commented-out DEDUP_CTE const above
-  total AS (
-    SELECT COUNT(*)::int AS total_count FROM deduped
-  )
-  */
   total AS (
     SELECT COUNT(*)::int AS total_count FROM matched
   )
@@ -204,7 +181,6 @@ const FTS_SQL = `
     total.total_count
   FROM total
   LEFT JOIN (
-    -- SELECT * FROM deduped
     SELECT * FROM matched
     ORDER BY
       matched_words DESC,
@@ -241,12 +217,6 @@ const FUZZY_SQL = `
     -- fast path already covered.
     AND NOT (item.search_vector @@ to_tsquery('simple', $6))
   ),
-  /*
-  -- dedup disabled - see commented-out DEDUP_CTE const above
-  total AS (
-    SELECT COUNT(*)::int AS total_count FROM deduped
-  )
-  */
   total AS (
     SELECT COUNT(*)::int AS total_count FROM matched
   )
@@ -258,14 +228,13 @@ const FUZZY_SQL = `
     total.total_count
   FROM total
   LEFT JOIN (
-    -- SELECT * FROM deduped
     SELECT * FROM matched
     ORDER BY
       matched_words DESC,
       typo_score DESC,
       attribute_score DESC,
       phrase_proximity DESC,
-       display_order ASC,
+      display_order ASC,
       is_exact_match DESC,
       id DESC
     LIMIT $4 OFFSET $5
@@ -278,7 +247,6 @@ export class SearchRepository {
 
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
-
   private async searchByFts(
     words: string[],
     typoBudgets: number[],
@@ -287,9 +255,15 @@ export class SearchRepository {
     limit: number,
     offset: number,
   ): Promise<(SearchRankedRow & { total_count: number })[]> {
-    return this.dataSource.query(FTS_SQL, [words, typoBudgets, queryNorm, tsQuery, limit, offset]);
+    return this.dataSource.query(FTS_SQL, [
+      words,
+      typoBudgets,
+      queryNorm,
+      tsQuery,
+      limit,
+      offset,
+    ]);
   }
-
 
   private async searchByFuzzy(
     words: string[],
@@ -303,7 +277,14 @@ export class SearchRepository {
       await manager.query('SET LOCAL pg_trgm.similarity_threshold = 0.3');
 
       await manager.query('SET LOCAL jit = off');
-      return manager.query(FUZZY_SQL, [words, typoBudgets, queryNorm, limit, offset, tsQuery]);
+      return manager.query(FUZZY_SQL, [
+        words,
+        typoBudgets,
+        queryNorm,
+        limit,
+        offset,
+        tsQuery,
+      ]);
     });
   }
 
@@ -324,7 +305,14 @@ export class SearchRepository {
     const typoBudgets = words.map(getTypoBudget);
     const tsQuery = words.map((w) => `${w}:*`).join(' | ');
 
-    const ftsRawRows = await this.searchByFts(words, typoBudgets, queryNorm, tsQuery, limit, offset);
+    const ftsRawRows = await this.searchByFts(
+      words,
+      typoBudgets,
+      queryNorm,
+      tsQuery,
+      limit,
+      offset,
+    );
     const ftsTotal = ftsRawRows[0]?.total_count ?? 0;
     const ftsRows = ftsRawRows.filter((row) => row.id != null);
 
@@ -332,27 +320,34 @@ export class SearchRepository {
       return { rows: ftsRows, total: ftsTotal };
     }
 
-   
     const fuzzyLimit = limit - ftsRows.length;
     const fuzzyOffset = Math.max(0, offset - ftsTotal);
     this.logger.debug(
       `FTS returned ${ftsRows.length}/${limit} for "${exactQuery}" - topping up with fuzzy search`,
     );
-    const fuzzyRawRows = await this.searchByFuzzy(words, typoBudgets, queryNorm, tsQuery, fuzzyLimit, fuzzyOffset);
+    const fuzzyRawRows = await this.searchByFuzzy(
+      words,
+      typoBudgets,
+      queryNorm,
+      tsQuery,
+      fuzzyLimit,
+      fuzzyOffset,
+    );
     const fuzzyTotal = fuzzyRawRows[0]?.total_count ?? 0;
     const fuzzyRows = fuzzyRawRows.filter((row) => row.id != null);
 
     return { rows: [...ftsRows, ...fuzzyRows], total: ftsTotal + fuzzyTotal };
   }
 
-
-  async didYouMean(query: string, limit = 5): Promise<{ term: string; distance: number }[]> {
+  async didYouMean(
+    query: string,
+    limit = 5,
+  ): Promise<{ term: string; distance: number }[]> {
     const normalized = query.trim().toLowerCase();
     if (!normalized) {
       return [];
     }
 
-   
     const sql = `
       SELECT word AS term, MIN(levenshtein(LEFT(word, 255), LEFT($1, 255))) AS distance
       FROM item_search_tokens
@@ -367,6 +362,9 @@ export class SearchRepository {
       await manager.query('SET LOCAL pg_trgm.similarity_threshold = 0.3');
       return manager.query(sql, [normalized, DID_YOU_MEAN_MAX_DISTANCE, limit]);
     });
-    return rows.map((r: { term: string; distance: string }) => ({ term: r.term, distance: Number(r.distance) }));
+    return rows.map((r: { term: string; distance: string }) => ({
+      term: r.term,
+      distance: Number(r.distance),
+    }));
   }
 }

@@ -7,7 +7,7 @@ import { MESSAGES } from '../../common/constants/message.constants';
 import { SearchRateLimitGuard } from './guards/search-rate-limit.guard';
 
 @ApiTags('Search')
-@Controller('search')
+@Controller()
 export class SearchController {
   constructor(private readonly searchService: SearchService) {}
 

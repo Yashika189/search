@@ -1,21 +1,37 @@
 {
   "openapi": "3.0.0",
   "paths": {
-    "/search/api/v1": {
+    "/search/api/v1/health": {
       "get": {
-        "operationId": "AppController_getHello",
+        "operationId": "AppController_health",
         "parameters": [],
         "responses": {
           "200": {
             "description": ""
           }
         },
+        "summary": "Liveness check",
         "tags": [
-          "App"
+          "Health"
         ]
       }
     },
-    "/search/api/v1/search/search": {
+    "/search/api/v1/health/ready": {
+      "get": {
+        "operationId": "AppController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Readiness check (database + Redis connectivity)",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/search/api/v1/search": {
       "get": {
         "operationId": "SearchController_search",
         "parameters": [

@@ -3,15 +3,12 @@ import { searchTextIndexExpr } from '../database/repositories/search.repository'
 
 const INDEX_NAME = 'idx_items_search_trgm';
 
-
 export class AddItemsSearchTrgmIndex1785693666591 implements MigrationInterface {
   name = 'AddItemsSearchTrgmIndex1785693666591';
 
- 
   transaction = false;
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-  
     await queryRunner.query(`
       CREATE OR REPLACE FUNCTION immutable_array_to_string(arr text[], sep text) 
       RETURNS text IMMUTABLE AS $$
@@ -26,6 +23,8 @@ export class AddItemsSearchTrgmIndex1785693666591 implements MigrationInterface 
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`DROP INDEX CONCURRENTLY IF EXISTS ${INDEX_NAME}`);
-    await queryRunner.query(`DROP FUNCTION IF EXISTS immutable_array_to_string(text[], text)`);
+    await queryRunner.query(
+      `DROP FUNCTION IF EXISTS immutable_array_to_string(text[], text)`,
+    );
   }
 }

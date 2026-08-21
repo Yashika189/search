@@ -12,6 +12,6 @@ export const SWAGGER_CONFIG = {
     {
       name: `Search_APIs`,
       description: `APIs for Search.`,
-    }
+    },
   ],
 };

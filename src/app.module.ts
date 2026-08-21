@@ -17,7 +17,7 @@ import { RedisModule } from './providers/redis/redis.module';
     }),
     DataBaseModule,
     SearchModule,
-    RedisModule
+    RedisModule,
   ],
   controllers: [AppController],
   providers: [
@@ -25,10 +25,9 @@ import { RedisModule } from './providers/redis/redis.module';
     {
       provide: APP_INTERCEPTOR,
       useClass: ResponseInterceptor,
-    }
-  ]
+    },
+  ],
 })
 export class AppModule implements OnApplicationBootstrap {
-  async onApplicationBootstrap() {
-  }
+  async onApplicationBootstrap() {}
 }

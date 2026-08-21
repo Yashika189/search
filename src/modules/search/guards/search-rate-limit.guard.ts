@@ -1,4 +1,11 @@
-import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { Request } from 'express';
 import { RedisService } from '../../../providers/redis/redis.service';
 import {
@@ -22,11 +29,18 @@ export class SearchRateLimitGuard implements CanActivate {
       // TTL) in a single round-trip, so a crash or failed follow-up call can
       // never leave the counter without a TTL. Everyone else falls through
       // to INCR, which never touches the TTL already set by the winner.
-      const created = await this.redisService.setNX(key, '1', SEARCH_RATE_LIMIT_WINDOW_SECONDS);
+      const created = await this.redisService.setNX(
+        key,
+        '1',
+        SEARCH_RATE_LIMIT_WINDOW_SECONDS,
+      );
       const count = created ? 1 : await this.redisService.incr(key);
 
       if (count > SEARCH_RATE_LIMIT_MAX_REQUESTS) {
-        throw new HttpException('Too many search requests, please try again later', HttpStatus.TOO_MANY_REQUESTS);
+        throw new HttpException(
+          'Too many search requests, please try again later',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
       }
     } catch (error) {
       if (error instanceof HttpException) {
@@ -34,7 +48,10 @@ export class SearchRateLimitGuard implements CanActivate {
       }
       // Redis is an accelerator, not a hard dependency: if it's unreachable,
       // fail open rather than taking the search endpoint down.
-      this.logger.warn(`Rate limit check failed for key "${key}", allowing request through`, error);
+      this.logger.warn(
+        `Rate limit check failed for key "${key}", allowing request through`,
+        error,
+      );
     }
 
     return true;

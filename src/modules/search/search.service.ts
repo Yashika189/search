@@ -1,8 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SearchItemDto } from './dtos/search.dto';
-import { DEFAULT_LIMIT, MAX_OFFSET, SEARCH_CACHE_TTL_SECONDS, SEARCH_CACHE_KEY_PREFIX } from './constants/search.constants';
-import { ProductFields, SearchHit, SearchResponse } from './interfaces/search.interface';
-import { ATTRIBUTE_SCORE_MAX, normalizeWords, SearchRankedRow, SearchRepository } from '../../database/repositories/search.repository';
+import {
+  DEFAULT_LIMIT,
+  MAX_OFFSET,
+  SEARCH_CACHE_TTL_SECONDS,
+  SEARCH_CACHE_KEY_PREFIX,
+} from './constants/search.constants';
+import {
+  ProductFields,
+  SearchHit,
+  SearchResponse,
+} from './interfaces/search.interface';
+import {
+  ATTRIBUTE_SCORE_MAX,
+  normalizeWords,
+  SearchRankedRow,
+  SearchRepository,
+} from '../../database/repositories/search.repository';
 import { RedisService } from '../../providers/redis/redis.service';
 import { getMatchMetadata } from './utils/highlight.util';
 import { computeRankingScore } from './utils/ranking-score.util';
@@ -28,7 +42,7 @@ export class SearchService {
   constructor(
     private readonly searchRepository: SearchRepository,
     private readonly redisService: RedisService,
-  ) { }
+  ) {}
 
   async search(dto: SearchItemDto): Promise<SearchResponse> {
     const query = (dto.query ?? '').trim();
@@ -48,17 +62,28 @@ export class SearchService {
         return JSON.parse(cached) as SearchResponse;
       }
     } catch (error) {
-      this.logger.warn(`Redis GET failed for key "${cacheKey}", falling through to database`, error);
+      this.logger.warn(
+        `Redis GET failed for key "${cacheKey}", falling through to database`,
+        error,
+      );
     }
 
-    let { rows, total } = await this.searchRepository.search({ query, limit, offset });
+    let { rows, total } = await this.searchRepository.search({
+      query,
+      limit,
+      offset,
+    });
 
     let didYouMean: string | undefined;
     if (total === 0) {
       const suggestions = await this.searchRepository.didYouMean(query);
       const correctedTerm = suggestions[0]?.term;
       if (correctedTerm) {
-        const corrected = await this.searchRepository.search({ query: correctedTerm, limit, offset });
+        const corrected = await this.searchRepository.search({
+          query: correctedTerm,
+          limit,
+          offset,
+        });
         if (corrected.total > 0) {
           didYouMean = correctedTerm;
           rows = corrected.rows;
@@ -72,8 +97,15 @@ export class SearchService {
 
     const fullHits: SearchHit[] = rows.map((row) => {
       const product = toProductFields(row);
-      const { formatted, matchesPosition } = getMatchMetadata(product, effectiveQuery);
-      const { score } = computeRankingScore(row, totalQueryWords, ATTRIBUTE_SCORE_MAX);
+      const { formatted, matchesPosition } = getMatchMetadata(
+        product,
+        effectiveQuery,
+      );
+      const { score } = computeRankingScore(
+        row,
+        totalQueryWords,
+        ATTRIBUTE_SCORE_MAX,
+      );
       return {
         ...product,
         formatted,
@@ -92,18 +124,28 @@ export class SearchService {
       ...(didYouMean ? { didYouMean } : {}),
     };
 
-
     void this.redisService
       .set(cacheKey, JSON.stringify(fullResult), SEARCH_CACHE_TTL_SECONDS)
-      .catch((error) => this.logger.warn(`Redis SET failed for key "${cacheKey}", result will not be cached`, error));
-
+      .catch((error) =>
+        this.logger.warn(
+          `Redis SET failed for key "${cacheKey}", result will not be cached`,
+          error,
+        ),
+      );
 
     if (didYouMean) {
       const correctedCacheKey = `${SEARCH_CACHE_KEY_PREFIX}:${didYouMean.toLowerCase()}:${page}:${limit}`;
       void this.redisService
-        .set(correctedCacheKey, JSON.stringify(fullResult), SEARCH_CACHE_TTL_SECONDS)
+        .set(
+          correctedCacheKey,
+          JSON.stringify(fullResult),
+          SEARCH_CACHE_TTL_SECONDS,
+        )
         .catch((error) =>
-          this.logger.warn(`Redis SET failed for key "${correctedCacheKey}", result will not be cached`, error),
+          this.logger.warn(
+            `Redis SET failed for key "${correctedCacheKey}", result will not be cached`,
+            error,
+          ),
         );
     }
 

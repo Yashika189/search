@@ -5,16 +5,8 @@ import { PostgreSQLServiceModule } from './postgresql/postgresql.module';
 import { SearchRepository } from './repositories/search.repository';
 
 @Module({
-  imports: [
-    PostgreSQLServiceModule,
-    TypeOrmModule.forFeature([Item]),
-  ],
-  providers: [
-    SearchRepository,
-  ],
-  exports: [
-    PostgreSQLServiceModule,
-    SearchRepository,
-  ],
+  imports: [PostgreSQLServiceModule, TypeOrmModule.forFeature([Item])],
+  providers: [SearchRepository],
+  exports: [PostgreSQLServiceModule, SearchRepository],
 })
-export class DataBaseModule { }
+export class DataBaseModule {}

@@ -1,9 +1,7 @@
-
-
 export const MAX_OFFSET = 10_000;
 export const DEFAULT_LIMIT = 20;
 export const MAX_LIMIT = 100;
-
+export const MAX_QUERY_LENGTH = 200;
 
 export const SEARCH_CACHE_TTL_SECONDS = 300;
 

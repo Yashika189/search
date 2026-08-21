@@ -46,13 +46,24 @@ async function seed(ds: DataSource) {
     // iPhone Cover" tie on every textual-relevance criterion (typo/words/proximity/
     // attribute/exact all match identically on the word "iphone") — per the ranking
     // spec, that's exactly the case displayOrder (custom) is meant to break.
-    iphone15: await insert({ nameEn: ['iPhone 15'], brandName: ['Apple'], displayOrder: 1 }),
-    iphoneCover: await insert({ nameEn: ['My iPhone Cover'], brandName: ['Generic'], displayOrder: 10 }),
+    iphone15: await insert({
+      nameEn: ['iPhone 15'],
+      brandName: ['Apple'],
+      displayOrder: 1,
+    }),
+    iphoneCover: await insert({
+      nameEn: ['My iPhone Cover'],
+      brandName: ['Generic'],
+      displayOrder: 10,
+    }),
     vitaminOrange: await insert({
       nameEn: ['Vitamin Orange Tablets'],
       keywordsEn: ['orange', 'vitamin', 'tablets'],
     }),
-    samsung: await insert({ nameEn: ['Samsung Galaxy'], brandName: ['Samsung'] }),
+    samsung: await insert({
+      nameEn: ['Samsung Galaxy'],
+      brandName: ['Samsung'],
+    }),
   };
 }
 
@@ -74,7 +85,7 @@ beforeAll(async () => {
     // Only a failure to *connect* is treated as "no DB available" and skips the suite.
     // Everything past this point (seeding) is a real bug if it throws, and must fail
     // the suite loudly rather than being swallowed as "unavailable".
-    // eslint-disable-next-line no-console
+
     console.warn(
       `[search.integration.spec] Skipping: no reachable Postgres (${(error as Error).message}). ` +
         'Set POSTGRES_DB_* env vars to a scratch database to run these tests.',
@@ -91,7 +102,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (dbAvailable && seededIds.length) {
-    await dataSource.query(`DELETE FROM items WHERE id = ANY($1::bigint[])`, [seededIds]);
+    await dataSource.query(`DELETE FROM items WHERE id = ANY($1::bigint[])`, [
+      seededIds,
+    ]);
   }
   if (dataSource?.isInitialized) {
     await dataSource.destroy();
@@ -101,7 +114,11 @@ afterAll(async () => {
 describe('SearchRepository (integration)', () => {
   it('ranks an exact match first', async () => {
     if (!dbAvailable) return;
-    const { rows } = await repository.search({ query: 'iphone 15', limit: 10, offset: 0 });
+    const { rows } = await repository.search({
+      query: 'iphone 15',
+      limit: 10,
+      offset: 0,
+    });
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0].id).toBe(seeded.iphone15);
     expect(rows[0].is_exact_match).toBe(true);
@@ -109,47 +126,70 @@ describe('SearchRepository (integration)', () => {
 
   it('finds a prefix match in both a short and a longer multi-word value, breaking the tie on displayOrder', async () => {
     if (!dbAvailable) return;
-    const { rows } = await repository.search({ query: 'iph', limit: 10, offset: 0 });
+    const { rows } = await repository.search({
+      query: 'iph',
+      limit: 10,
+      offset: 0,
+    });
     const ids = rows.map((r) => r.id);
     expect(ids).toContain(seeded.iphone15);
     expect(ids).toContain(seeded.iphoneCover);
     // Both tie on textual relevance (both contain the word "iphone" prefix-matching
     // "iph") — displayOrder (custom ranking) is what's supposed to break the tie here.
-    expect(ids.indexOf(seeded.iphone15)).toBeLessThan(ids.indexOf(seeded.iphoneCover));
+    expect(ids.indexOf(seeded.iphone15)).toBeLessThan(
+      ids.indexOf(seeded.iphoneCover),
+    );
   });
 
   it('finds a match regardless of query word order', async () => {
     if (!dbAvailable) return;
-    const { rows } = await repository.search({ query: 'orange vitamin', limit: 10, offset: 0 });
+    const { rows } = await repository.search({
+      query: 'orange vitamin',
+      limit: 10,
+      offset: 0,
+    });
     const ids = rows.map((r) => r.id);
     expect(ids).toContain(seeded.vitaminOrange);
   });
 
   it('tolerates a typo via pg_trgm similarity', async () => {
     if (!dbAvailable) return;
-    const { rows } = await repository.search({ query: 'iphne', limit: 10, offset: 0 });
+    const { rows } = await repository.search({
+      query: 'iphne',
+      limit: 10,
+      offset: 0,
+    });
     const ids = rows.map((r) => r.id);
     expect(ids).toContain(seeded.iphone15);
   });
 
   it('does not return unrelated items', async () => {
     if (!dbAvailable) return;
-    const { rows } = await repository.search({ query: 'iphone 15', limit: 10, offset: 0 });
+    const { rows } = await repository.search({
+      query: 'iphone 15',
+      limit: 10,
+      offset: 0,
+    });
     const ids = rows.map((r) => r.id);
     expect(ids).not.toContain(seeded.samsung);
   });
 
   it('reports the real total even when the requested page is past the last result', async () => {
     if (!dbAvailable) return;
-    const { rows: firstPageRows, total } = await repository.search({ query: 'iphone', limit: 10, offset: 0 });
+    const { rows: firstPageRows, total } = await repository.search({
+      query: 'iphone',
+      limit: 10,
+      offset: 0,
+    });
     expect(total).toBeGreaterThan(0);
     expect(firstPageRows.length).toBe(total);
 
-    const { rows: overflowRows, total: overflowTotal } = await repository.search({
-      query: 'iphone',
-      limit: 10,
-      offset: total + 100,
-    });
+    const { rows: overflowRows, total: overflowTotal } =
+      await repository.search({
+        query: 'iphone',
+        limit: 10,
+        offset: total + 100,
+      });
     expect(overflowRows.length).toBe(0);
     expect(overflowTotal).toBe(total);
   });

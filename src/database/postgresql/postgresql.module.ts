@@ -1,15 +1,15 @@
-import { Global, Module, OnModuleInit } from "@nestjs/common";
-import { ConfigModule } from "@nestjs/config";
-import { TypeOrmModule } from "@nestjs/typeorm";
-import { DataSource } from "typeorm";
-import { PostgresConfigService } from "./postgresql-config.service";
+import { Global, Module, OnModuleInit } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import { PostgresConfigService } from './postgresql-config.service';
 
+// ConfigModule is already registered globally (with the app's `configuration`
+// factory) in app.module.ts - registering it again here without that factory
+// risks a second, differently-shaped ConfigService being resolved for this
+// module's DI subtree. Just consume the existing global instance.
 @Global()
 @Module({
   imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-    }),
     TypeOrmModule.forRootAsync({
       useClass: PostgresConfigService,
     }),
@@ -21,11 +21,13 @@ export class PostgreSQLServiceModule implements OnModuleInit {
 
   async onModuleInit() {
     if (this.dataSource.isInitialized) {
-      console.log("PostgreSQL connection established successfully.");
+      console.log('PostgreSQL connection established successfully.');
       await this.dataSource.query('CREATE EXTENSION IF NOT EXISTS pg_trgm;');
-      await this.dataSource.query('CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;');
+      await this.dataSource.query(
+        'CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;',
+      );
     } else {
-      console.error("PostgreSQL connection is not initialized.");
+      console.error('PostgreSQL connection is not initialized.');
     }
   }
 }

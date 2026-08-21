@@ -1,7 +1,5 @@
-
 const HIGHLIGHT_PRE_TAG = '<em>';
 const HIGHLIGHT_POST_TAG = '</em>';
-
 
 export interface Highlightable {
   nameEn: string[];
@@ -60,20 +58,34 @@ function findMatchRanges(value: string, terms: string[]): [number, number][] {
   return merged;
 }
 
-function highlightFromRanges(value: string, ranges: [number, number][]): string {
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function highlightFromRanges(
+  value: string,
+  ranges: [number, number][],
+): string {
   let text = '';
   let cursor = 0;
   for (const [start, end] of ranges) {
-    text += value.slice(cursor, start);
-    text += `${HIGHLIGHT_PRE_TAG}${value.slice(start, end)}${HIGHLIGHT_POST_TAG}`;
+    text += escapeHtml(value.slice(cursor, start));
+    text += `${HIGHLIGHT_PRE_TAG}${escapeHtml(value.slice(start, end))}${HIGHLIGHT_POST_TAG}`;
     cursor = end;
   }
-  text += value.slice(cursor);
+  text += escapeHtml(value.slice(cursor));
   return text;
 }
 
-
-export function getMatchMetadata<T extends Highlightable>(item: T, search: string) {
+export function getMatchMetadata<T extends Highlightable>(
+  item: T,
+  search: string,
+) {
   const terms = [search.trim(), ...search.trim().split(/\s+/)];
   const formatted: Record<string, string[]> = {};
   const matchesPosition: Record<string, MatchPosition[][]> = {};
@@ -82,7 +94,6 @@ export function getMatchMetadata<T extends Highlightable>(item: T, search: strin
   for (const field of SEARCHABLE_FIELDS) {
     const values = (item[field] as unknown as string[]) ?? [];
 
-  
     const highlightedValues: string[] = [];
     const positions: MatchPosition[][] = [];
 
@@ -90,7 +101,9 @@ export function getMatchMetadata<T extends Highlightable>(item: T, search: strin
       const ranges = findMatchRanges(value, terms);
       if (ranges.length) {
         highlightedValues.push(highlightFromRanges(value, ranges));
-        positions.push(ranges.map(([start, end]) => ({ start, length: end - start })));
+        positions.push(
+          ranges.map(([start, end]) => ({ start, length: end - start })),
+        );
       }
     }
 

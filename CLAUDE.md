@@ -27,7 +27,7 @@ npm run migration:revert
 
 ## What this service is
 
-A single-endpoint search microservice (`GET /search`) built on plain PostgreSQL — no Elasticsearch/Meilisearch/Algolia. It's one service in a larger microservices system (see the many `*_API_URL`/`GRPC_*`/other-service env vars in `.env` and the `kulud.auth-api` name left over in `package.json` — both are inherited from whatever template this was cloned from and are not meaningful for this service; the real identity is `SERVICE_NAME: 'search'` in `src/config/configuration.ts`). Most of `package.json`'s dependencies (mongoose, passport-jwt, apollo/graphql, grpc, sequelize, bcrypt, nodemailer, socket.io, i18n, uuid...) are unused leftovers from that template — this codebase only touches `@nestjs/{common,core,config,swagger,typeorm}`, `pg`, `redis`, `class-validator`/`class-transformer`.
+A single-search-endpoint microservice (`GET /search`, plus `GET /health` and `GET /health/ready`) built on plain PostgreSQL — no Elasticsearch/Meilisearch/Algolia. It's one service in a larger microservices system (see the many `*_API_URL`/`GRPC_*`/other-service env vars in `.env` and the `kulud.auth-api` name left over in `package.json` — both are inherited from whatever template this was cloned from and are not meaningful for this service; the real identity is `SERVICE_NAME: 'search'` in `src/config/configuration.ts`). `package.json` no longer carries the template's unused dependencies (mongoose, passport-jwt, apollo/graphql, grpc, sequelize, bcrypt, nodemailer, socket.io, i18n, uuid, the unused `@nestjs/platform-fastify` adapter...) — those were pruned; this codebase only touches `@nestjs/{common,core,config,swagger,typeorm}` (NestJS 11.x), `pg`, `redis`, `compression`, `class-validator`/`class-transformer`.
 
 The full design rationale for the ranking engine lives in **`docs/SEARCH_ENGINE.md`** — read it before changing anything in `search.repository.ts`. What follows here is the map of how the pieces wire together.
 
@@ -51,9 +51,10 @@ SearchService.search()             src/modules/search/search.service.ts
      ALSO caches the result under the corrected query's cache key
   5. per row: getMatchMetadata() (highlight.util.ts) builds `formatted`/`matchesPosition`,
      computeRankingScore() (ranking-score.util.ts) builds the numeric `rankingScore`
-  6. fullHits sorted by rankingScore descending before returning (app-level guarantee
-     that display order always matches the score shown per hit, on top of whatever
-     order SQL already produced)
+  6. hits are returned in the DB's own ORDER BY sequence, NOT re-sorted by the blended
+     `rankingScore` (search.service.ts deliberately leaves an in-memory sort commented
+     out) - display order always matches SQL's lexicographic tie-break, which can diverge
+     from `rankingScore`'s priority order (see the note on the two scoring models below)
 ResponseInterceptor (global, src/middlewares/interceptors/response.interceptor.ts)
   wraps whatever the controller returns as { statusCode, message, data }
   `message` comes from the @ResponseMessage(MESSAGES.SUCCESS.ITEMS_RETRIEVED) decorator
@@ -97,17 +98,17 @@ One row per `(item, field, word)`, GIN trgm index on `word`, btree on `item_id`.
 
 ## Data model
 
-`src/database/models/items.model.ts` - single `items` table (TypeORM entity `Item`, `synchronize: true` on the entity decorator itself, but the actual runtime connection has `synchronize: false` in `PostgresConfigService` - schema changes go through migrations, not entity sync). Text-array columns: `name_en`, `name_ar`, `category_name_en`, `brand_name`, `keywords_en`, `keywords_ar`, `tags`, plus `display_order: int` (merchandising tiebreak, ascending = higher priority), `created_at`/`updated_at`.
+`src/database/models/items.model.ts` - single `items` table (TypeORM entity `Item`, `synchronize: false` on both the entity decorator and the runtime connection in `PostgresConfigService` - schema changes go through migrations, not entity sync). Text-array columns: `name_en`, `name_ar`, `category_name_en`, `brand_name`, `keywords_en`, `keywords_ar`, `tags`, plus `display_order: int` (merchandising tiebreak, ascending = higher priority), `created_at`/`updated_at`.
 
 `src/migrations/` - three migrations build the search infrastructure on top of `items`: `AddItemsSearchTrgmIndex`, `AddItemsSearchVector` (the generated `search_vector` column + GIN index), `AddItemSearchTokens` (the satellite table + trigger + backfill). Run via `npm run typeorm` (see Commands) - not on every boot; `RUN_MIGRATIONS_ON_BOOT` env var gates whether `PostgresConfigService` runs them automatically.
 
-**Two separate TypeORM connection definitions exist and must be kept in sync manually**: `src/config/typeorm.config.ts` (standalone `DataSource`, used only by the TypeORM CLI for migrations) and `src/database/postgresql/postgresql-config.service.ts` (`PostgresConfigService`, used by the running app via `TypeOrmModule.forRootAsync`). Both point at the same `entities`/`migrations` glob patterns but are constructed independently.
+**Two TypeORM connection entry points share one config builder**: `src/config/typeorm.config.ts` (standalone `DataSource`, used only by the TypeORM CLI for migrations) and `src/database/postgresql/postgresql-config.service.ts` (`PostgresConfigService`, used by the running app via `TypeOrmModule.forRootAsync`) both call `buildDatabaseOptions()` (`src/config/database.config.ts`) for the connection shape (entities/migrations globs, `migrationsTransactionMode`, connect/statement timeouts) - only how each sources the raw connection params (`process.env` directly vs. `ConfigService`) still differs, so the two can no longer drift apart on everything else.
 
 ## Module wiring
 
 - `DataBaseModule` (`src/database/database.module.ts`) imports `PostgreSQLServiceModule` (global, owns the TypeORM connection + enables `pg_trgm`/`fuzzystrmatch` extensions on bootstrap) and provides `SearchRepository`.
 - `SearchModule` imports `DataBaseModule`, wires `SearchController`/`SearchService`.
-- `RedisModule` (`src/providers/redis/`) is `@Global()`, connects on `onApplicationBootstrap` / disconnects on `onApplicationShutdown`. `RedisService` wraps a plain `redis` client (`get`/`set`/`del`/`exists`/`incr`/`getAllKeys`/`delByPattern` - the latter two use non-blocking `SCAN`/`UNLINK`, not `KEYS`/`DEL`, since Redis may be shared with other services).
+- `RedisModule` (`src/providers/redis/`) is `@Global()`, connects on `onApplicationBootstrap` / disconnects on `onApplicationShutdown`. `RedisService` wraps a plain `redis` client, exposing only what's actually used: `get`/`set`/`incr`/`setNX` (caching + rate limiting) and `isHealthy()` (readiness check).
 - `ResponseInterceptor` is registered globally via `APP_INTERCEPTOR` in `app.module.ts` - every controller response gets wrapped, so don't hand-roll `{ statusCode, message, data }` in a controller.
 
 ## Out of scope by design

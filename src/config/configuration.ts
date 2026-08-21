@@ -16,6 +16,6 @@ export const configuration = async () => {
     REDIS: {
       HOST: process.env['REDIS_HOST'] || 'localhost',
       PORT: parseInt(process.env['REDIS_PORT'] || '6379', 10),
-    }
+    },
   });
 };

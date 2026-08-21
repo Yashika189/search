@@ -1,6 +1,5 @@
 import { SearchRankedRow } from '../../../database/repositories/search.repository';
 
-
 const SCORE_WEIGHTS = {
   typo: 0.4,
   words: 0.25,
@@ -22,10 +21,13 @@ export interface RankingScoreResult {
   details: RankingScoreDetails;
 }
 
-
 type RankableRow = Pick<
   SearchRankedRow,
-  'typo_score' | 'matched_words' | 'phrase_proximity' | 'attribute_score' | 'is_exact_match'
+  | 'typo_score'
+  | 'matched_words'
+  | 'phrase_proximity'
+  | 'attribute_score'
+  | 'is_exact_match'
 >;
 
 function round4(value: number): number {
@@ -43,7 +45,7 @@ export function computeRankingScore(
 ): RankingScoreResult {
   const details: RankingScoreDetails = {
     typo: round4(clamp01(Number(row.typo_score))),
- 
+
     words: round4(clamp01(row.matched_words / Math.max(totalQueryWords, 1))),
     proximity: row.phrase_proximity ? 1 : 0,
     attribute: round4(clamp01(Number(row.attribute_score) / attributeScoreMax)),
